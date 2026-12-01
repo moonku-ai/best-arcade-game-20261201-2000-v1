@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>NEON VOID — Arcade Shooter</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --void: #070b18;
+    --panel: rgba(7, 11, 24, 0.82);
+    --cyan: #22d3ee;
+    --magenta: #f43f5e;
+    --gold: #fbbf24;
+    --green: #4ade80;
+    --text: #e2e8f0;
+    --dim: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #02040a; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  #wrap {
+    position: relative;
+    width: min(96vw, calc(96vh * 1.5));
+    aspect-ratio: 3 / 2;
+    background: var(--void);
+    border: 1px solid rgba(34, 211, 238, 0.25);
+    box-shadow: 0 0 60px rgba(34, 211, 238, 0.12), 0 0 120px rgba(244, 63, 94, 0.08);
+  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; }
+  /* ---- HUD: score top centre, ships top left, wave top right ---- */
+  #hud { position: absolute; inset: 0; pointer-events: none; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  #hud-score {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    font-size: clamp(18px, 3.2vw, 30px); font-weight: 800; letter-spacing: 4px;
+    color: #fefce8; text-shadow: 0 0 12px rgba(253, 224, 71, 0.7);
+  }
+  #hud-score-label {
+    position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
+    font-size: 10px; letter-spacing: 6px; color: var(--dim);
+  }
+  #hud-lives { position: absolute; top: 12px; left: 14px; font-size: clamp(12px, 1.8vw, 16px); font-weight: 700; color: var(--cyan); letter-spacing: 2px; text-shadow: 0 0 10px rgba(34,211,238,.6); }
+  #hud-lives small { display: block; color: var(--dim); font-size: 10px; letter-spacing: 3px; }
+  #hud-wave { position: absolute; top: 12px; right: 14px; text-align: right; font-size: clamp(12px, 1.8vw, 16px); font-weight: 700; color: var(--magenta); letter-spacing: 2px; text-shadow: 0 0 10px rgba(244,63,94,.6); }
+  #hud-combo { position: absolute; top: 52px; right: 14px; text-align: right; font-size: 13px; font-weight: 700; color: var(--green); letter-spacing: 1px; }
+  #hud-combo-bar { width: 120px; height: 5px; margin: 4px 0 0 auto; background: rgba(255,255,255,.12); border-radius: 3px; overflow: hidden; }
+  #hud-combo-fill { height: 100%; width: 0%; background: var(--green); }
+  #hud-powerups { position: absolute; bottom: 12px; left: 14px; font-size: 12px; font-weight: 700; letter-spacing: 1px; color: var(--gold); text-shadow: 0 0 8px rgba(251,191,36,.5); }
+  #hud-hint { position: absolute; bottom: 12px; right: 14px; font-size: 11px; color: var(--dim); letter-spacing: 1px; }
+  #hud-boss { position: absolute; top: 48px; left: 50%; transform: translateX(-50%); width: 46%; display: none; text-align: center; }
+  #hud-boss-label { font-size: 11px; letter-spacing: 5px; color: #e879f9; font-weight: 800; }
+  #hud-boss-bar { height: 8px; margin-top: 3px; background: rgba(255,255,255,.12); border: 1px solid rgba(232,121,249,.6); border-radius: 4px; overflow: hidden; }
+  #hud-boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #e879f9, #f43f5e); }
+  #hud-banner {
+    position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%);
+    font-size: clamp(20px, 3.4vw, 32px); font-weight: 800; letter-spacing: 6px;
+    color: var(--cyan); text-shadow: 0 0 18px rgba(34,211,238,.8); display: none; white-space: nowrap;
+  }
+  /* ---- Screens ---- */
+  .screen {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    background: rgba(2, 4, 10, 0.72); backdrop-filter: blur(2px); padding: 20px;
+  }
+  .hidden { display: none !important; }
+  .game-title {
+    font-size: clamp(40px, 8vw, 76px); font-weight: 900; letter-spacing: 10px; line-height: 1;
+    background: linear-gradient(90deg, #22d3ee, #e879f9 55%, #f43f5e);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 18px rgba(34, 211, 238, 0.45));
+  }
+  .tagline { margin-top: 10px; color: var(--dim); letter-spacing: 4px; font-size: clamp(11px, 1.6vw, 14px); }
+  .best-line { margin-top: 18px; color: var(--gold); font-family: ui-monospace, Consolas, monospace; font-weight: 700; letter-spacing: 3px; font-size: 14px; }
+  .btn {
+    pointer-events: auto; cursor: pointer; margin-top: 26px;
+    font-family: ui-monospace, Consolas, monospace; font-size: 16px; font-weight: 800; letter-spacing: 3px;
+    color: #04121a; background: var(--cyan); border: none; border-radius: 6px;
+    padding: 13px 34px; box-shadow: 0 0 22px rgba(34, 211, 238, 0.55);
+    transition: transform .08s ease, box-shadow .08s ease;
+  }
+  .btn:hover { transform: translateY(-1px) scale(1.03); box-shadow: 0 0 30px rgba(34, 211, 238, 0.8); }
+  .btn:active { transform: scale(0.97); }
+  .btn.secondary { background: transparent; color: var(--cyan); border: 2px solid var(--cyan); box-shadow: none; margin-top: 12px; }
+  .btn.danger { background: var(--magenta); color: #fff; box-shadow: 0 0 22px rgba(244,63,94,.5); }
+  .btn-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .btn-row .btn { margin-top: 26px; }
+  .controls-grid {
+    margin-top: 22px; display: grid; grid-template-columns: auto auto; gap: 6px 18px;
+    font-size: 14px; color: var(--text); text-align: left;
+    font-family: ui-monospace, Consolas, monospace;
+  }
+  .controls-grid b { color: var(--cyan); font-weight: 700; }
+  .keys-note { margin-top: 16px; color: var(--dim); font-size: 12px; letter-spacing: 1px; }
+  h2.screen-head { font-size: clamp(30px, 5vw, 48px); font-weight: 900; letter-spacing: 8px; }
+  #screen-over h2.screen-head { color: var(--magenta); text-shadow: 0 0 18px rgba(244,63,94,.6); }
+  #screen-pause h2.screen-head { color: var(--cyan); }
+  #over-score { font-size: clamp(34px, 6vw, 56px); font-weight: 900; letter-spacing: 4px; color: #fefce8; text-shadow: 0 0 16px rgba(253,224,71,.7); margin-top: 6px; font-family: ui-monospace, Consolas, monospace; }
+  #over-stats { margin-top: 12px; color: var(--text); font-size: 14px; font-family: ui-monospace, Consolas, monospace; }
+  #over-best { margin-top: 10px; color: var(--gold); font-weight: 800; letter-spacing: 3px; font-size: 15px; font-family: ui-monospace, Consolas, monospace; }
+  .howto-list { margin-top: 18px; text-align: left; font-size: 14px; line-height: 1.9; color: var(--text); }
+  .howto-list b { color: var(--cyan); }
+  .howto-list .warn { color: var(--magenta); font-weight: 700; }
+  #btn-mute {
+    position: absolute; top: 54px; left: 14px;
+    pointer-events: auto; cursor: pointer; background: transparent; border: 1px solid rgba(148,163,184,.5);
+    color: var(--dim); font-family: ui-monospace, Consolas, monospace; font-size: 11px; letter-spacing: 2px;
+    padding: 5px 12px; border-radius: 20px;
+  }
+  #btn-mute:hover { color: var(--text); border-color: var(--text); }
+  .credit { position: absolute; bottom: 46px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--dim); letter-spacing: 2px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="960" height="640"></canvas>
+
+  <div id="hud">
+    <div id="hud-score-label">SCORE</div>
+    <div id="hud-score">000000</div>
+    <div id="hud-lives"><small>SHIPS</small>▸▸▸</div>
+    <div id="hud-wave">WAVE 1</div>
+    <div id="hud-combo">COMBO x1<div id="hud-combo-bar"><div id="hud-combo-fill"></div></div></div>
+    <div id="hud-boss"><div id="hud-boss-label">VOIDLORD</div><div id="hud-boss-bar"><div id="hud-boss-fill"></div></div></div>
+    <div id="hud-banner">GET READY</div>
+    <div id="hud-powerups"></div>
+    <div id="hud-hint">WASD MOVE · MOUSE AIM · CLICK FIRE · SHIFT DASH · P PAUSE</div>
+  </div>
+
+  <div id="screen-title" class="screen">
+    <div class="game-title">NEON VOID</div>
+    <div class="tagline">HOLD THE LINE · CHAIN THE COMBO · DARE THE DANGER ZONE</div>
+    <div class="best-line" id="title-best">NO RUNS YET — SET THE FIRST SCORE</div>
+    <button class="btn" id="btn-play">▶ &nbsp;PLAY</button>
+    <button class="btn secondary" id="btn-howto">HOW TO PLAY</button>
+    <div class="controls-grid">
+      <span><b>WASD / ←↑↓→</b></span><span>Move ship</span>
+      <span><b>MOUSE</b></span><span>Aim</span>
+      <span><b>CLICK / SPACE</b></span><span>Fire</span>
+      <span><b>SHIFT</b></span><span>Dash (brief invulnerability)</span>
+      <span><b>P</b></span><span>Pause</span>
+      <span><b>R</b></span><span>Instant restart</span>
+    </div>
+    <div class="credit">AN ORIGINAL ARCADE GAME · BUILT FOR MAKE.FUN</div>
+  </div>
+
+  <div id="screen-howto" class="screen hidden">
+    <h2 class="screen-head">HOW TO PLAY</h2>
+    <div class="howto-list">
+      <div>▸ <b>Survive the waves.</b> Ships spawn from the edges — clear them all to advance.</div>
+      <div>▸ <b>Chain kills</b> within 3 seconds to raise your combo multiplier, up to <b>x8</b>.</div>
+      <div>▸ <span class="warn">DANGER BONUS:</span> kills inside 150px pay <b>double points</b>. Risk pays.</div>
+      <div>▸ <b>S</b>pread shot · <b>R</b>apid fire · <b>O</b> shield · <b>B</b> Void Bomb drop from kills.</div>
+      <div>▸ Every 5th wave the <b>VOIDLORD</b> arrives — dodge its radial bursts and charges.</div>
+      <div>▸ You have 3 ships. A hit costs one; an extra ship every 3rd wave cleared.</div>
+      <div>▸ Dash through bullets — you are invulnerable mid-dash. Touch: left stick moves, right side aims &amp; fires.</div>
+    </div>
+    <button class="btn" id="btn-howto-back">GOT IT</button>
+  </div>
+
+  <div id="screen-pause" class="screen hidden">
+    <h2 class="screen-head">PAUSED</h2>
+    <div class="keys-note">Take a breath. The void waits.</div>
+    <div class="btn-row">
+      <button class="btn" id="btn-resume">RESUME</button>
+      <button class="btn secondary" id="btn-restart">RESTART</button>
+      <button class="btn secondary" id="btn-menu-pause">MENU</button>
+    </div>
+  </div>
+
+  <div id="screen-over" class="screen hidden">
+    <h2 class="screen-head">GAME OVER</h2>
+    <div class="keys-note">FINAL SCORE</div>
+    <div id="over-score">000000</div>
+    <div id="over-stats"></div>
+    <div id="over-best"></div>
+    <div class="btn-row">
+      <button class="btn danger" id="btn-restart-over">PLAY AGAIN (R)</button>
+      <button class="btn secondary" id="btn-menu-over">MENU</button>
+    </div>
+  </div>
+
+  <button id="btn-mute">SOUND: ON (M)</button>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
